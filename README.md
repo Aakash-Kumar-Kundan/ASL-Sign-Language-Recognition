@@ -1,277 +1,267 @@
-# 🤟 ASL Recognition System
+<div align="center">
 
-Real-time American Sign Language (ASL) alphabet and phrase recognition using Computer Vision and Machine Learning.
+# 🤟 ASL Sign Language Recognition System
 
-![Python](https://img.shields.io/badge/Python-3.8+-blue.svg)
-![OpenCV](https://img.shields.io/badge/OpenCV-4.8+-green.svg)
-![MediaPipe](https://img.shields.io/badge/MediaPipe-0.10+-orange.svg)
+**Real-Time American Sign Language Alphabet, Word Builder & 44-Phrase Recognition with Edge Arduino Deployment**
 
----
+[![Python](https://img.shields.io/badge/Python-3.8%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
+[![MediaPipe](https://img.shields.io/badge/MediaPipe-Hands_0.10%2B-0097A7?style=for-the-badge&logo=google&logoColor=white)](https://developers.google.com/mediapipe)
+[![OpenCV](https://img.shields.io/badge/OpenCV-4.8%2B-5C3EE8?style=for-the-badge&logo=opencv&logoColor=white)](https://opencv.org/)
+[![scikit-learn](https://img.shields.io/badge/scikit--learn-1.3%2B-F7931E?style=for-the-badge&logo=scikitlearn&logoColor=white)](https://scikit-learn.org/)
+[![Arduino](https://img.shields.io/badge/Arduino-Nano_33_BLE_Sense-00979D?style=for-the-badge&logo=arduino&logoColor=white)](https://www.arduino.cc/)
 
-## 📋 Table of Contents
-- [Overview](#overview)
-- [Features](#features)
-- [Tech Stack](#tech-stack)
-- [Installation](#installation)
-- [Usage](#usage)
-- [Project Structure](#project-structure)
-- [Model Performance](#model-performance)
-- [How It Works](#how-it-works)
-- [Future Improvements](#future-improvements)
-- [Contributing](#contributing)
+[![Alphabet SVM](https://img.shields.io/badge/Alphabet_SVM-99%25_Accuracy-2EA44F?style=flat-square)](#model-performance--benchmarks)
+[![Phrase SVM](https://img.shields.io/badge/Phrase_SVM-99.61%25_Accuracy-2EA44F?style=flat-square)](#model-performance--benchmarks)
+[![Edge RF](https://img.shields.io/badge/Arduino_Random_Forest-79%25_Accuracy-blue?style=flat-square)](#model-performance--benchmarks)
+[![Classes](https://img.shields.io/badge/Classes-26_Letters_%2B_44_Phrases-purple?style=flat-square)](#supported-asl-vocabulary)
+
+[Overview](#overview) • [System Architecture](#system-architecture) • [Visual Benchmarks](#visual-benchmarks) • [Live Applications](#live-applications--controls) • [Arduino Edge Bridge](#arduino-edge-deployment) • [Quick Start](#quick-start)
+
+</div>
 
 ---
 
 ## Overview
 
-This project implements a complete ASL recognition pipeline that detects and classifies hand gestures in real-time. It supports both **individual letters (A-Z)** and **common phrases** using MediaPipe for hand landmark detection and SVM/Random Forest classifiers for recognition.
+**ASL Sign Language Recognition System** is an end-to-end computer vision and machine learning suite that translates American Sign Language gestures from live webcam video into text in real time. Built on **MediaPipe 21-point 3D hand landmark extraction** and **scikit-learn** classifiers, the project provides three desktop vision applications plus a **C++ embedded export pipeline** for microcontroller inference on an **Arduino Nano 33 BLE Sense**.
 
-### Why This Project?
-- **Accessibility**: Helps bridge communication gaps for the deaf and hard-of-hearing community
-- **Real-time Performance**: Processes video at 30+ FPS for smooth interaction
-- **Multi-Model Support**: Includes both traditional ML (SVM) and ensemble methods
-- **Arduino Deployment**: Converts models to C++ for embedded systems
-
----
-
-## Features
-
-✅ **Real-time Hand Tracking** - Uses MediaPipe for robust 21-landmark hand detection  
-✅ **Alphabet Recognition** - Recognizes all 26 letters + space + delete  
-✅ **Phrase Recognition** - Detects 45+ common ASL phrases (2-handed gestures)  
-✅ **Multiple Models** - SVM and Random Forest classifiers with 95%+ accuracy  
-✅ **Word Builder** - Interactive app to spell words letter-by-letter  
-✅ **Arduino Integration** - Export models for microcontroller deployment  
-✅ **Confusion Matrix Visualization** - Detailed performance analysis
+| Capability | Pipeline | Input Features | Model | Verified Test Accuracy |
+| :--- | :--- | :--- | :--- | :---: |
+| **A–Z Alphabet Recognition** | Single-hand (`max_num_hands=1`) | 63 (`21 × [x, y, z]`) | `SVC(kernel='rbf', C=10)` + `StandardScaler` | **99.0%** *(21,833 samples)* |
+| **44-Phrase Recognition** | Dual-hand (`max_num_hands=2`) | 126 (`42 × [x, y, z]`, zero-padded if 1 hand) | `SVC(kernel='rbf', C=10)` + `StandardScaler` | **99.61%** *(8,013 samples)* |
+| **Embedded Edge Classifier** | Single-hand (`max_num_hands=1`) | 63 (`21 × [x, y, z]`) | `RandomForestClassifier(7 trees, depth 9)` → C++ | **79.0%** *(21,833 samples)* |
 
 ---
 
-## Tech Stack
+## System Architecture
 
-### Machine Learning & CV
-- **Python 3.8+** - Core programming language
-- **OpenCV** - Image processing and webcam integration
-- **MediaPipe** - Hand landmark detection
-- **Scikit-learn** - SVM, Random Forest classifiers
-- **NumPy & Pandas** - Data manipulation
+```mermaid
+flowchart LR
+    A["Webcam / Dataset Images"] --> B["MediaPipe Hands"]
+    B -->|"1 Hand (21 pts × 3)"| C["63-D Feature Vector"]
+    B -->|"2 Hands (42 pts × 3)"| D["126-D Feature Vector"]
 
-### Deployment
-- **Arduino C++** - Embedded model deployment
-- **Matplotlib** - Visualization and analysis
+    C --> E["StandardScaler"]
+    D --> F["StandardScaler"]
 
----
+    E --> G["RBF SVM (asl_model_svm.pkl)"]
+    F --> H["RBF SVM (asl_phrase_model.pkl)"]
+    C --> I["Random Forest (asl_model.pkl)"]
 
-## Installation
-
-### Prerequisites
-- Python 3.8 or higher
-- Webcam (for real-time detection)
-- Git
-
-### Step 1: Clone the Repository
-```bash
-git clone https://github.com/Priyanshu07190/ASL-Recognition.git
-cd ASL-Recognition
+    G --> J["app_realtime_svm.py\nLive Letter + Top-3 Overlay"]
+    G --> K["app_word_builder_svm.py\nWord Builder + Autocorrect"]
+    H --> L["app_phrase_recognition.py\n44-Phrase HUD + Confidence Bars"]
+    I -->|"micromlgen"| M["asl_model.h (C++ Header)"]
+    M --> N["Arduino Nano 33 BLE Sense\napp_webcam_arduino.py"]
 ```
 
-### Step 2: Create Virtual Environment (Recommended)
+### Key Engineering Highlights
+- **Coordinate Landmark Abstraction**: Instead of raw pixel classification (which is brittle to lighting and background changes), MediaPipe extracts 3D hand landmarks `(x, y, z)`, enabling fast CPU inference with lightweight models.
+- **Temporal Smoothing & Debouncing**: Live inference scripts apply multi-frame majority voting (`SMOOTHING_FRAMES = 3` for letters, `5` for phrases), while the Word Builder enforces a **15-frame hold window** and **20-frame cooldown** to prevent duplicate captures.
+- **Built-in Levenshtein Autocorrect**: `app_word_builder_svm.py` compares spelled letter sequences against a curated vocabulary using edit distance (`<= 2` edits) to suggest corrections on the fly.
+- **Microcontroller Portability**: `3_convert_arduino.py` compiles the constrained Random Forest (`7` estimators, `max_depth=9`) via `micromlgen` into a standalone C++ header (`asl_model.h`) for `Eloquent::ML::Port::RandomForest`.
+
+---
+
+## Visual Benchmarks
+
+### Confusion Matrices
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <strong>Alphabet RBF SVM — 99% Test Accuracy (26 Classes)</strong><br/>
+      <img src="output/confusion_matrix_svm.png" alt="Alphabet SVM Confusion Matrix" width="100%"/>
+    </td>
+    <td align="center" width="50%">
+      <strong>44-Phrase RBF SVM — 99.61% Test Accuracy (44 Classes)</strong><br/>
+      <img src="output/phrase_confusion_matrix.png" alt="Phrase SVM Confusion Matrix" width="100%"/>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" colspan="2">
+      <strong>Edge Random Forest — 79% Test Accuracy (Arduino-Sized: 7 Trees, Depth 9)</strong><br/>
+      <img src="output/confusion_matrix.png" alt="Random Forest Confusion Matrix" width="60%"/>
+    </td>
+  </tr>
+</table>
+
+### Model Performance & Artifacts
+
+| Model | Script | Classes | Test Samples | Accuracy | Macro Avg F1 | Saved Artifacts |
+| :--- | :--- | :---: | :---: | :---: | :---: | :--- |
+| **Alphabet RBF SVM** | `2_train_model_svm.py` | 26 (`A–Z`) | 21,833 | **99.0%** | **0.99** | `output/asl_model_svm.pkl`, `output/asl_scaler_svm.pkl` |
+| **Phrase RBF SVM** | `train_phrase_model.py` | 44 phrases | 8,013 | **99.61%** | **1.00** | `output/asl_phrase_model.pkl`, `output/asl_phrase_scaler.pkl` |
+| **Edge Random Forest** | `2_train_model.py` | 26 (`A–Z`) | 21,833 | **79.0%** | **0.79** | `output/asl_model.pkl` → `output/asl_model.h` |
+
+> Detailed per-class precision, recall, and F1 breakdowns are stored in [`output/classification_report_svm.txt`](output/classification_report_svm.txt), [`output/phrase_classification_report.txt`](output/phrase_classification_report.txt), and [`output/classification_report.txt`](output/classification_report.txt).
+
+---
+
+## Supported ASL Vocabulary
+
+- **Alphabet (26 Static Signs)**: `A` through `Z` (dynamic/non-letter classes `del`, `nothing`, `space` are filtered during feature extraction).
+
+<details>
+<summary><strong>View all 44 Supported ASL Phrases (from <code>phrase_classification_report.txt</code>)</strong></summary>
+
+| | | | |
+| :--- | :--- | :--- | :--- |
+| `again` | `agree` | `answer` | `attendance` |
+| `book` | `break` | `careful` | `change` |
+| `chat` | `congratulations` | `email` | `file` |
+| `good morning` | `happy birthday` | `home` | `how are you` |
+| `hungry` | `i need help` | `join` | `keepsmile` |
+| `meet` | `mistake` | `open` | `opinion` |
+| `pass` | `please` | `practice` | `pressure` |
+| `problem` | `questions` | `remember` | `seat` |
+| `shift` | `sick` | `stop` | `sun` |
+| `team` | `thirsty` | `this` | `together` |
+| `understand` | `wait` | `where` | `write` |
+
+</details>
+
+---
+
+## Live Applications & Controls
+
+### 1. Real-Time Alphabet Recognition (`app_realtime_svm.py`)
+Live webcam overlay showing the detected hand bounding box, 21 MediaPipe landmarks, FPS counter, smoothed letter prediction, confidence score, and Top-3 class probabilities.
+- `Space` — Pause / Resume video stream
+- `Q` or `Esc` — Quit
+
+### 2. Interactive Word Builder (`app_word_builder_svm.py`)
+Spells full words letter-by-letter using a **15-frame hold timer** (with `confidence > 0.6`) and a **20-frame cooldown**, plus live **Levenshtein autocorrect** against common words.
+- **Hold sign (~15 frames)** — Auto-capture letter
+- `Space` — Manually append current predicted letter
+- `Backspace` / `Delete` — Remove last letter
+- `Enter` — Finalize word and print autocorrect suggestion
+- `Q` or `Esc` — Quit
+
+### 3. Real-Time 44-Phrase Recognition (`app_phrase_recognition.py`)
+Tracks up to **2 hands simultaneously** (`126` features, zero-padded to `63 + 63` when one hand is visible) and renders a semi-transparent HUD with confidence bars for the Top-3 phrases.
+- `Space` — Pause / Resume
+- `Q` or `Esc` — Quit
+
+---
+
+## Arduino Edge Deployment
+
+```mermaid
+sequenceDiagram
+    participant Cam as PC Webcam
+    participant Py as "app_webcam_arduino.py (MediaPipe)"
+    participant Ard as "Arduino Nano 33 BLE Sense (asl_model.h)"
+
+    Cam->>Py: Capture RGB frame
+    Py->>Py: Extract 63 hand landmarks
+    Note over Py,Ard: User presses SPACE
+    Py->>Ard: "LANDMARKS:x0,y0,z0,...,z20\n" (115200 baud)
+    Ard->>Ard: classifier.predict(features)
+    Ard-->>Py: "PREDICTION: <A-Z>"
+    Py-->>Cam: Display predicted sign on frame
+```
+
+### Hardware & Firmware Files
+- [`3_convert_arduino.py`](3_convert_arduino.py) — Converts `output/asl_model.pkl` into `output/asl_model.h` (`Eloquent::ML::Port::RandomForest`) using `micromlgen`.
+- [`arduino_camera_bridge/arduino_camera_bridge.ino`](arduino_camera_bridge/arduino_camera_bridge.ino) — Sketch for **Arduino Nano 33 BLE Sense** + **OV7675/OV7670** camera module (`115200` baud serial bridge).
+- [`output/asl_recognition_arduino1/asl_recognition_arduino1.ino`](output/asl_recognition_arduino1/asl_recognition_arduino1.ino) — Standalone serial landmark inference sketch.
+- [`app_webcam_arduino.py`](app_webcam_arduino.py) — PC webcam + MediaPipe bridge sending landmarks to Arduino (default `SERIAL_PORT = 'COM11'`; press `Space` to classify, `Q` to quit).
+- [`output/test_arduino_serial.py`](output/test_arduino_serial.py) — Serial benchmark harness sampling rows from `output/asl_features.csv` (default `COM3`).
+
+---
+
+## Quick Start
+
+### 1. Clone & Set Up Environment
 ```bash
-# Windows
+git clone https://github.com/Aakash-Kumar-Kundan/ASL-Sign-Language-Recognition.git
+cd ASL-Sign-Language-Recognition
+
 python -m venv venv
+# Windows:
 venv\Scripts\activate
+# macOS / Linux:
+# source venv/bin/activate
 
-# macOS/Linux
-python3 -m venv venv
-source venv/bin/activate
-```
-
-### Step 3: Install Dependencies
-```bash
 pip install -r requirements.txt
 ```
 
-**Required Packages:**
-- opencv-python>=4.8.0
-- mediapipe>=0.10.0
-- numpy>=1.24.0
-- pandas>=2.0.0
-- scikit-learn>=1.3.0
-- matplotlib>=3.7.0
-- Pillow>=10.0.0
-- pyserial>=3.5
-
----
-
-## Usage
-
-### 1. Train Your Own Model (Optional)
-
-If you have your own dataset:
-
+### 2. Run Pre-Trained Real-Time Apps Immediately
+Pre-trained `.pkl` models and scalers are included in `output/`, so you can launch the webcam apps right away:
 ```bash
-# Extract features from images
-python 1_extract_features.py
-
-# Train SVM model
-python 2_train_model_svm.py
-
-# OR train Random Forest model
-python 2_train_model.py
-```
-
-### 2. Run Real-Time Alphabet Recognition
-
-```bash
+# Real-time A-Z letter recognition
 python app_realtime_svm.py
-```
-- Shows live webcam feed with hand landmarks
-- Displays recognized letter in real-time
-- Press **'q'** to quit
 
-### 3. Run Word Builder
-
-```bash
+# Interactive word builder with autocorrect
 python app_word_builder_svm.py
-```
-- Spell words by showing letters one by one
-- Built-in word display and deletion support
-- Press **Space** to add letter, **Del** to remove
 
-### 4. Run Phrase Recognition
-
-```bash
+# Real-time 44-phrase recognition (1 or 2 hands)
 python app_phrase_recognition.py
 ```
-- Supports 45+ ASL phrases
-- Works with 2-handed gestures
-- Real-time phrase detection
 
-### 5. Arduino Deployment
+### 3. Re-Train Models from Datasets *(Optional)*
+> Note: Update `DATASET_PATH` in `1_extract_features.py` or place phrase folders under `dataset/asl_phrases_personal/` before running extraction.
 
 ```bash
-# Convert model to Arduino C++ header file
-python 3_convert_arduino.py
+# Alphabet pipeline
+python 1_extract_features.py       # -> output/asl_features.csv
+python 2_train_model_svm.py        # -> output/asl_model_svm.pkl + confusion_matrix_svm.png
+python 2_train_model.py            # -> output/asl_model.pkl (Arduino-compatible RF)
+python 3_convert_arduino.py        # -> output/asl_model.h (requires: pip install micromlgen)
 
-# Upload arduino_camera_bridge/arduino_camera_bridge.ino to your Arduino
+# Phrase pipeline
+python extract_phrase_features.py  # -> output/asl_phrase_features.csv
+python train_phrase_model.py       # -> output/asl_phrase_model.pkl + phrase_confusion_matrix.png
 ```
 
 ---
 
 ## Project Structure
 
-```
-ASL-Recognition/
-├── 1_extract_features.py           # Extract hand landmarks from images
-├── 2_train_model.py                # Train Random Forest model
-├── 2_train_model_svm.py            # Train SVM model
-├── 3_convert_arduino.py            # Convert model to Arduino
-├── app_realtime_svm.py             # Real-time letter recognition
-├── app_word_builder_svm.py         # Interactive word spelling
-├── app_phrase_recognition.py       # Phrase detection
-├── app_webcam_arduino.py           # Arduino webcam integration
-├── extract_phrase_features.py      # Extract phrase features
-├── train_phrase_model.py           # Train phrase model
-├── requirements.txt                # Python dependencies
-├── README.md                       # This file
-├── .gitignore                      # Git ignore rules
+```text
+ASL-Sign-Language-Recognition/
+├── 1_extract_features.py                 # MediaPipe 63-D landmark extraction for A-Z images
+├── 2_train_model.py                      # Arduino-sized Random Forest trainer (7 trees, depth 9)
+├── 2_train_model_svm.py                  # RBF SVM trainer + StandardScaler + confusion matrix
+├── 3_convert_arduino.py                  # micromlgen exporter (Random Forest -> C++ header)
+├── extract_phrase_features.py            # Dual-hand 126-D landmark extraction for phrases
+├── train_phrase_model.py                 # 44-phrase RBF SVM trainer + evaluation plots
+├── app_realtime_svm.py                   # Live webcam A-Z letter recognition UI
+├── app_word_builder_svm.py               # Live word speller with hold timer & autocorrect
+├── app_phrase_recognition.py             # Live 2-hand 44-phrase recognition HUD
+├── app_webcam_arduino.py                 # PC webcam + MediaPipe -> Arduino serial predictor
+├── requirements.txt                      # Core Python dependencies
+├── .gitattributes                        # GitHub Linguist generated/vendored rules
+├── .gitignore                            # Excludes large datasets & feature CSVs
 │
-├── arduino_camera_bridge/          # Arduino code
-│   ├── arduino_camera_bridge.ino   # Main Arduino sketch
-│   └── asl_model.h                 # Model weights (C array)
+├── arduino_camera_bridge/                # Arduino Nano 33 BLE Sense + OV7675 bridge
+│   ├── arduino_camera_bridge.ino
+│   └── asl_model.h
 │
-└── output/                         # Generated files
-    ├── asl_model.pkl               # Trained alphabet model
-    ├── asl_model_svm.pkl           # SVM alphabet model
-    ├── asl_phrase_model.pkl        # Phrase model
-    ├── asl_scaler_svm.pkl          # Feature scaler
-    ├── classification_report.txt   # Performance metrics
-    ├── confusion_matrix.png        # Visualization
-    └── ...
+└── output/                               # Trained models, scalers, reports & plots
+    ├── asl_model_svm.pkl                 # Alphabet RBF SVM model
+    ├── asl_scaler_svm.pkl                # Alphabet feature scaler
+    ├── asl_phrase_model.pkl              # 44-Phrase RBF SVM model
+    ├── asl_phrase_scaler.pkl             # Phrase feature scaler
+    ├── asl_model.pkl                     # Alphabet Random Forest model
+    ├── asl_model.h                       # Exported C++ Random Forest header
+    ├── classification_report_svm.txt     # Alphabet SVM metrics (99%)
+    ├── phrase_classification_report.txt  # Phrase SVM metrics (99.61%)
+    ├── classification_report.txt         # Alphabet RF metrics (79%)
+    ├── confusion_matrix_svm.png          # Alphabet SVM confusion matrix
+    ├── phrase_confusion_matrix.png       # Phrase SVM confusion matrix
+    ├── confusion_matrix.png              # Alphabet RF confusion matrix
+    ├── test_arduino_serial.py            # Serial inference verification script
+    └── asl_recognition_arduino1/         # Standalone Arduino sketch & header
+        ├── asl_recognition_arduino1.ino
+        └── asl_model.h
 ```
 
 ---
 
-## Model Performance
+<div align="center">
 
-### Alphabet Recognition (SVM)
-- **Accuracy**: 96.5%
-- **Classes**: 28 (A-Z + space + delete)
-- **Features**: 63 (21 landmarks × 3 coordinates)
-- **Training Samples**: 87,000+ images
+Maintained by **[Aakash Kumar Kundan](https://github.com/Aakash-Kumar-Kundan)**
 
-### Phrase Recognition
-- **Accuracy**: 94.2%
-- **Phrases**: 45
-- **Features**: 126 (42 landmarks for 2 hands)
-- **Real-time FPS**: 30+
-
-*See `output/classification_report.txt` for detailed metrics*
-
----
-
-## How It Works
-
-### 1. Hand Landmark Detection
-- MediaPipe detects 21 key points on each hand
-- Extracts (x, y, z) coordinates for each landmark
-- Normalizes coordinates relative to wrist position
-
-### 2. Feature Engineering
-- Flatten 21 landmarks into 63-dimensional feature vector
-- Scale features using StandardScaler
-- Handle both 1-hand (letters) and 2-hand (phrases) gestures
-
-### 3. Classification
-- **SVM (RBF kernel)**: Fast, accurate for letter recognition
-- **Random Forest**: Robust for phrase recognition
-- Real-time inference at 30+ FPS
-
-### 4. Post-Processing
-- Smoothing filter to reduce jitter
-- Confidence threshold for reliable predictions
-- Visual feedback with bounding boxes and labels
-
----
-
-## Future Improvements
-
-- [ ] Add more phrases (100+ common ASL phrases)
-- [ ] Implement sentence construction with grammar
-- [ ] Add data augmentation for better generalization
-- [ ] Deploy as mobile app (Flutter/React Native)
-- [ ] Add sign language translation (ASL ↔ Text)
-- [ ] Support for continuous sign recognition (not just static)
-- [ ] Multi-language support (BSL, ISL, etc.)
-- [ ] Cloud deployment with REST API
-
----
-
-## Contributing
-
-Contributions are welcome! Here's how you can help:
-
-1. **Fork** the repository
-2. **Create** a feature branch (`git checkout -b feature/AmazingFeature`)
-3. **Commit** your changes (`git commit -m 'Add some AmazingFeature'`)
-4. **Push** to the branch (`git push origin feature/AmazingFeature`)
-5. **Open** a Pull Request
-
----
-
-## �‍💻 Author
-
-**Priyanshu**  
-GitHub: [@Priyanshu07190](https://github.com/Priyanshu07190)
-
----
-
-## 🙏 Acknowledgments
-
-- MediaPipe team for the hand tracking solution
-- Kaggle ASL dataset contributors
-- Scikit-learn community
-
----
-
-**⭐ If you find this project helpful, please give it a star!**
-
+</div>
